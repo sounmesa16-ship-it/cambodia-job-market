@@ -1,0 +1,12 @@
+sort_order,factor,premium_pct,ci_low_pct,ci_high_pct,p_value
+1,English required,9.08,8.62,9.55,0.0
+2,Chinese required,16.51,15.76,17.27,0.0
+3,Each extra digital skill,5.24,4.95,5.53,2.16e-281
+4,Each extra year of experience,0.18,-0.04,0.41,0.111
+5,Master's (vs Bachelor's),33.89,33.05,34.73,0.0
+6,High school (vs Bachelor's),-23.32,-23.7,-22.93,0.0
+7,Multinational (vs local private),44.36,43.57,45.16,0.0
+8,NGO/INGO (vs local private),33.96,32.94,34.99,0.0
+9,Siem Reap (vs Phnom Penh),-14.19,-14.8,-13.57,0.0
+10,Battambang (vs Phnom Penh),-18.62,-19.32,-17.92,0.0
+11,Preah Sihanouk (vs Phnom Penh),5.42,4.62,6.24,3.56e-41

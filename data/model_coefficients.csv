@@ -1,0 +1,57 @@
+feature,value,coef
+intercept,,5.334205541759559
+category,Administration & HR,0.0
+category,Banking & Finance,0.3411112748071233
+category,Construction & Engineering,0.2734469418719677
+category,Education & Training,0.09230342294978935
+category,Garment & Manufacturing,-0.15739888236883773
+category,Healthcare,0.2096692854860163
+category,Hospitality & Tourism,-0.1032319770304172
+category,Information Technology,0.5760543088018403
+category,Logistics & Supply Chain,0.1415636299533378
+category,NGO & Development,0.6472497896936663
+category,Sales & Marketing,0.05139527410734347
+job_level,Entry,0.0
+job_level,Junior,0.24446920718302148
+job_level,Manager,1.2080530970452565
+job_level,Mid,0.39528044824432235
+job_level,Senior,0.8271290537852023
+province,Banteay Meanchey,0.0
+province,Battambang,0.0026157869796714864
+province,Kampong Cham,-0.015713104910044545
+province,Kampong Speu,-0.006824637984737523
+province,Kampot,-0.026440732573337
+province,Kandal,0.051282934707617446
+province,Phnom Penh,0.2062611489504112
+province,Preah Sihanouk,0.2615427152258676
+province,Siem Reap,0.05405516924029362
+province,Svay Rieng,0.009685035961653507
+province,Takeo,-0.04512182844552408
+company_type,Bank/MFI,0.0
+company_type,Chinese-invested,0.04379681998680543
+company_type,Government/State,-0.25784333869629417
+company_type,Local Private,-0.12376166955705672
+company_type,Multinational,0.24027720576635272
+company_type,NGO/INGO,0.16777964772602844
+company_size,1-10,0.0
+company_size,11-50,1.4649316661618644e-05
+company_size,201-500,-0.0019887605566489396
+company_size,500+,-0.002722832439859873
+company_size,51-200,-0.0002461072819926402
+employment_type,Contract,0.0
+employment_type,Full-time,-0.05393184230509457
+employment_type,Internship,-1.2027229538802184
+employment_type,Part-time,-0.5651525973724512
+work_mode,Hybrid,0.0
+work_mode,On-site,-0.005254609127740688
+work_mode,Remote,-0.01618634955792045
+education,Associate Degree,0.0
+education,Bachelor's Degree,0.14965484362667916
+education,High School,-0.11093934793725187
+education,Master's Degree,0.44105589900876363
+education,Not specified,0.1163429713669595
+education,PhD,0.6629999226875594
+experience_years,,0.002764858145759497
+english,,0.08848768290629368
+chinese,,0.14906834806439578
+num_digital_skills,,0.05275692576952806

@@ -1,0 +1,4 @@
+sort_order,model,mae_usd,rmse_usd,r2,test_rows
+1,Linear Regression,86.58,138.56,0.9113,7809
+2,Random Forest,98.49,164.7,0.8901,7809
+3,Gradient Boosting,87.15,142.45,0.9126,7809

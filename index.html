@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cambodia Job Market Analytics</title>
+  <meta name="description" content="Big Data Analytics for Cambodia's Job Market: skill demand, salaries and the digital skills gap.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script src="config.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">📊 Cambodia Job Market Analytics</div>
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="overview" role="tab">Overview</button>
+        <button class="tab" data-tab="salaries" role="tab">Salaries</button>
+        <button class="tab" data-tab="skills" role="tab">Skills</button>
+        <button class="tab" data-tab="model" role="tab">Salary model</button>
+        <button class="tab" data-tab="data" role="tab">Data</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="setup-error" class="alert" hidden></div>
+
+    <section class="hero">
+      <h1>Big Data Analytics for Cambodia's Job Market</h1>
+      <p class="takeaway" id="takeaway">Loading…</p>
+      <p class="note">⚠️ Simulated dataset of 50,000 online job postings (2021–2025), built to resemble Cambodian job-board data for testing the thesis method.</p>
+    </section>
+
+    <section class="filters card">
+      <label>Year <select id="f-year"><option value="">All years</option></select></label>
+      <label>Sector <select id="f-category"><option value="">All sectors</option></select></label>
+      <label>Province <select id="f-province"><option value="">All provinces</option></select></label>
+      <button id="reset" class="btn">Reset</button>
+    </section>
+
+    <section class="kpis">
+      <div class="card kpi"><span>Job postings</span><strong id="k-postings">—</strong></div>
+      <div class="card kpi"><span>Median monthly salary</span><strong id="k-salary">—</strong></div>
+      <div class="card kpi"><span>Require English</span><strong id="k-english">—</strong></div>
+      <div class="card kpi"><span>Require a digital skill</span><strong id="k-digital">—</strong></div>
+      <div class="card kpi"><span>In Phnom Penh</span><strong id="k-pp">—</strong></div>
+      <div class="card kpi"><span>Salary not shown</span><strong id="k-negotiable">—</strong></div>
+    </section>
+
+    <!-- Overview -->
+    <section class="panel" id="tab-overview">
+      <div class="grid">
+        <div class="card"><h3>Job postings per month</h3><p class="sub">Number of new postings</p>
+          <div class="chart"><canvas id="c-monthly"></canvas></div></div>
+        <div class="card"><h3>Change in sector share</h3><p class="sub">Percentage points, first year to last (ignores year and sector filters)</p>
+          <div class="chart tall"><canvas id="c-shift"></canvas></div></div>
+        <div class="card"><h3>Postings by sector</h3><p class="sub">Share of filtered postings</p>
+          <div class="chart tall"><canvas id="c-category"></canvas></div></div>
+        <div class="card"><h3>Postings by province</h3><p class="sub">Share of filtered postings</p>
+          <div class="chart tall"><canvas id="c-province"></canvas></div></div>
+      </div>
+    </section>
+
+    <!-- Salaries -->
+    <section class="panel" id="tab-salaries" hidden>
+      <p class="sub">Median monthly salary in USD (midpoint of the advertised range), for postings that show a salary.</p>
+      <div class="grid">
+        <div class="card"><h3>By sector</h3><div class="chart tall"><canvas id="c-sal-category"></canvas></div></div>
+        <div class="card"><h3>By job level</h3><div class="chart"><canvas id="c-sal-level"></canvas></div></div>
+        <div class="card"><h3>By education required</h3><div class="chart"><canvas id="c-sal-education"></canvas></div></div>
+        <div class="card"><h3>By language required</h3><p class="sub">Before controlling for other factors</p>
+          <div class="chart"><canvas id="c-sal-language"></canvas></div></div>
+      </div>
+    </section>
+
+    <!-- Skills -->
+    <section class="panel" id="tab-skills" hidden>
+      <div class="grid">
+        <div class="card"><h3>Most requested skills</h3><p class="sub">Share of filtered postings listing the skill</p>
+          <div class="chart tall"><canvas id="c-top-skills"></canvas></div></div>
+        <div class="card"><h3>Fastest-growing skills</h3><p class="sub">Growth in share of postings, first year to last (ignores the year filter)</p>
+          <div class="chart tall"><canvas id="c-skill-growth"></canvas></div></div>
+        <div class="card wide"><h3>Postings requiring at least one digital skill</h3><p class="sub">Share of postings each year (ignores the year filter)</p>
+          <div class="chart"><canvas id="c-digital"></canvas></div></div>
+      </div>
+    </section>
+
+    <!-- Salary model -->
+    <section class="panel" id="tab-model" hidden>
+      <p class="sub">Models use all postings with a salary, so they don't change with the filters.</p>
+      <div class="grid">
+        <div class="card"><h3>Salary premium, other factors held equal</h3>
+          <p class="sub">% difference in salary from a regression on log salary. The thin bar is the 95% confidence interval.</p>
+          <div class="chart tall"><canvas id="c-premiums"></canvas></div></div>
+        <div class="card"><h3>Salary prediction accuracy</h3>
+          <p class="sub">Tested on a 20% hold-out set. Lower error and higher R² are better.</p>
+          <div class="table-wrap"><table id="t-models"><thead><tr><th>Model</th><th>Avg. error (USD)</th><th>RMSE (USD)</th><th>R²</th></tr></thead><tbody></tbody></table></div>
+          <h3 class="mt">Regression results</h3>
+          <div class="table-wrap"><table id="t-premiums"><thead><tr><th>Factor</th><th>Premium</th><th>95% CI</th><th>p-value</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+
+      <div class="card mt">
+        <h3>🔮 Salary predictor</h3>
+        <p class="sub">Describe a job and the linear regression model estimates its monthly salary.</p>
+        <form id="predict-form" class="predict-grid">
+          <label>Sector <select name="category"></select></label>
+          <label>Job level <select name="job_level"></select></label>
+          <label>Education <select name="education"></select></label>
+          <label>Province <select name="province"></select></label>
+          <label>Company type <select name="company_type"></select></label>
+          <label>Company size <select name="company_size"></select></label>
+          <label>Employment type <select name="employment_type"></select></label>
+          <label>Work mode <select name="work_mode"></select></label>
+          <label>Years of experience <input type="number" name="experience_years" min="0" max="15" value="2"></label>
+          <label>Digital skills <input type="number" name="num_digital_skills" min="0" max="6" value="1"></label>
+          <label class="check"><input type="checkbox" name="english" checked> Requires English</label>
+          <label class="check"><input type="checkbox" name="chinese"> Requires Chinese</label>
+        </form>
+        <div class="prediction"><span>Estimated monthly salary</span><strong id="prediction">—</strong><small id="prediction-note"></small></div>
+      </div>
+    </section>
+
+    <!-- Data -->
+    <section class="panel" id="tab-data" hidden>
+      <div class="card">
+        <h3>Job postings in the database</h3>
+        <p class="sub">Live from Supabase, using the filters above. <span id="data-count"></span></p>
+        <div class="table-wrap"><table id="t-data"><thead><tr>
+          <th>Date</th><th>Job title</th><th>Sector</th><th>Level</th><th>Province</th><th>Education</th><th>Salary (USD)</th><th>Skills</th>
+        </tr></thead><tbody></tbody></table></div>
+        <div class="pager"><button class="btn" id="prev">← Previous</button><span id="page-info"></span><button class="btn" id="next">Next →</button></div>
+      </div>
+      <details class="card mt">
+        <summary>Definitions and method</summary>
+        <ul>
+          <li><b>Salary</b> is the midpoint of the advertised monthly range in USD. "Negotiable" postings are left out of salary figures.</li>
+          <li><b>Digital skills</b>: programming, data, cloud, cybersecurity, ERP and digital-marketing skills.</li>
+          <li><b>Sector share change</b>: a sector's share of postings in the last year minus the first year, in percentage points.</li>
+          <li><b>Skill growth</b>: share of postings listing a skill in the last year compared with the first year (skills in at least 2% of postings).</li>
+          <li><b>Salary premium</b>: OLS regression of log salary on education, job level, sector, province, company type, employment type, year, languages, digital skills and experience, with robust (HC1) standard errors. Internships excluded. Experience shows a small premium because job level already captures most of it.</li>
+          <li><b>Cleaning</b>: duplicate cross-posted ads removed, province spellings standardised, missing education set to "Not specified".</li>
+        </ul>
+      </details>
+    </section>
+  </main>
+
+  <footer class="wrap footer">Thesis project · Data stored in Supabase · Hosted on Vercel</footer>
+  <script src="app.js"></script>
+</body>
+</html>

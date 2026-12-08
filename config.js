@@ -6,6 +6,6 @@
 // NEVER put the "secret" or "service_role" key here.
 // ---------------------------------------------------------------
 window.APP_CONFIG = {
-  SUPABASE_URL: "https://YOUR-PROJECT-ID.supabase.co",
-  SUPABASE_KEY: "sb_publishable_YOUR-KEY",
+    SUPABASE_URL: "https://ekdwjcbbhftveimqgoxd.supabase.co",
+    SUPABASE_KEY: "sb_publishable_dY5-P0y_xSqngj52UNL9sA_vBlDEj8r",
 };

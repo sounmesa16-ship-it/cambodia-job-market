@@ -15,7 +15,9 @@ index.html            Website page
 styles.css            Design
 app.js                Website logic (reads Supabase, draws charts, salary predictor)
 config.js             ← put your Supabase URL and publishable key here
-supabase/schema.sql   Database tables, security rules and chart functions
+supabase/schema.sql   Database tables, security rules and chart functions (run 1st)
+supabase/02_provinces.sql      Province locations + map function (run 2nd)
+supabase/03_jobs_near_me.sql   "Find jobs near me" search (run 3rd)
 data/                 CSV files to import into Supabase
 data/raw/             Raw postings (input of the preparation script)
 scripts/prepare_data.py   Cleans data, fits the regression and models, writes data/*.csv
@@ -30,6 +32,18 @@ scripts/prepare_data.py   Cleans data, fits the regression and models, writes da
 3. The website calls database functions (`get_kpis`, `get_breakdown`, `get_top_skills`, …) that do
    the counting, medians and percentages inside PostgreSQL, so only small results travel to the browser.
 4. Visitors can only **read** data: Row Level Security blocks any change.
+
+## Map and "Find jobs near me"
+
+- The **Map** tab shows a Google Map with one circle per province (size = postings, colour = salary,
+  Chinese, English or digital-skill demand). Google Maps loads only when a visitor opens this tab.
+- **Find jobs near me**: the visitor shares their location (or picks their province) and a distance.
+  The site lists the most popular jobs, top sectors, wanted skills and latest postings in provinces
+  whose capital is within that distance. Postings only record their province, so distance is measured
+  to the province capital. The location is rounded to about 1 km in the browser and is not stored.
+- Needs a Google Maps API key in `config.js` (`GOOGLE_MAPS_KEY`). Without a key, "Find jobs near me"
+  still works; only the map is missing.
+- With real data, add a closing date to each posting and show only jobs that are still open.
 
 ## Updating with real data
 

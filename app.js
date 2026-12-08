@@ -189,6 +189,8 @@
       line("c-digital", digital.map((r) => String(r.year)), digital.map((r) => r.pct_digital), fmtPct);
 
       loadTable();
+      updateMap();
+      if (near.point) runNear();
     } catch (err) {
       console.error(err);
       showError(`Could not load data from Supabase (${err.message}). Check config.js, and that you ran supabase/schema.sql and imported the data.`);
@@ -315,12 +317,332 @@
     predict();
   }
 
+  // ------------------------------------------------------------- Google Map
+  // Google Maps is loaded only when the Map tab is first opened, so visitors who never
+  // open it don't use up your free monthly map loads.
+  const METRICS = {
+    median_salary: { label: "Median salary", fmt: fmtUsd, colors: ["#d6e6f2", "#0b3c5d"] },
+    pct_chinese: { label: "Require Chinese", fmt: fmtPct, colors: ["#fbe3df", "#8c1d12"] },
+    pct_english: { label: "Require English", fmt: fmtPct, colors: ["#d6e6f2", "#0b3c5d"] },
+    pct_digital: { label: "Require a digital skill", fmt: fmtPct, colors: ["#dcefe0", "#1b5e2b"] },
+  };
+  const gmap = { loading: null, starting: null, ready: false, map: null, info: null, libs: null,
+                 circles: [], rows: [], loadId: 0, selected: null };
+
+  function mapMessage(text) {
+    const m = $("#map-msg");
+    m.textContent = text || "";
+    m.hidden = !text;
+  }
+
+  function loadGoogleMaps() {
+    if (gmap.loading) return gmap.loading;
+    gmap.loading = new Promise((resolve, reject) => {
+      const key = cfg.GOOGLE_MAPS_KEY;
+      if (!key || key.includes("YOUR-GOOGLE")) {
+        reject(new Error("Map setup needed: add your Google Maps API key to config.js."));
+        return;
+      }
+      // Google calls this if the key is wrong, not enabled, or not allowed for this website
+      window.gm_authFailure = () => mapMessage("Google Maps rejected the API key. Check that the Maps JavaScript API is enabled, " +
+        "billing is set up, and the key's website restrictions include this site's address.");
+      window.__initGoogleMaps = () => resolve();
+      const s = document.createElement("script");
+      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async&callback=__initGoogleMaps`;
+      s.async = true;
+      s.onerror = () => { gmap.loading = null; reject(new Error("Could not load Google Maps. Check your internet connection.")); };
+      document.head.appendChild(s);
+    });
+    return gmap.loading;
+  }
+
+  function ensureMap() {
+    if (gmap.ready) return Promise.resolve();
+    if (gmap.starting) return gmap.starting;
+    gmap.starting = (async () => {
+      try {
+        mapMessage("Loading map…");
+        await loadGoogleMaps();
+        const [{ Map, Circle, InfoWindow }, { LatLngBounds }] = await Promise.all([
+          google.maps.importLibrary("maps"), google.maps.importLibrary("core")]);
+        gmap.libs = { Circle, LatLngBounds };
+        gmap.map = new Map(document.getElementById("map"), {
+          center: { lat: 12.4, lng: 104.9 }, zoom: 7,
+          mapTypeControl: false, streetViewControl: false, clickableIcons: false, gestureHandling: "cooperative",
+        });
+        gmap.info = new InfoWindow();
+        gmap.ready = true;
+        mapMessage("");
+        await updateMap(true);
+        drawNearOnMap();
+      } catch (err) {
+        console.error(err);
+        mapMessage(err.message);
+      } finally {
+        gmap.starting = null;
+      }
+    })();
+    return gmap.starting;
+  }
+
+  async function updateMap(fit = false) {
+    if (!gmap.ready) return;
+    const id = ++gmap.loadId;
+    let rows;
+    try {
+      rows = await rpc("get_province_map", { p_year: state.year, p_category: state.category });
+    } catch (err) {
+      console.error(err);
+      mapMessage(`Could not load map data (${err.message}). Did you run supabase/02_provinces.sql?`);
+      return;
+    }
+    if (id !== gmap.loadId) return;
+    gmap.rows = rows;
+    drawMap(fit);
+  }
+
+  // blend two #rrggbb colours; t = 0 gives a, t = 1 gives b
+  function mix(a, b, t) {
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const A = rgb(a), B = rgb(b);
+    return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+  }
+
+  function drawMap(fit) {
+    const key = $("#map-metric").value, M = METRICS[key];
+    gmap.circles.forEach((c) => c.setMap(null));
+    gmap.circles = [];
+    const rows = gmap.rows.filter((r) => Number(r.postings) > 0);
+    const maxN = Math.max(1, ...rows.map((r) => Number(r.postings)));
+    const vals = rows.map((r) => r[key]).filter((v) => v !== null && v !== undefined).map(Number);
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    const bounds = new gmap.libs.LatLngBounds();
+
+    rows.forEach((r) => {
+      const v = r[key];
+      const t = v === null || hi === lo ? 0.5 : (Number(v) - lo) / (hi - lo);
+      const center = { lat: Number(r.latitude), lng: Number(r.longitude) };
+      const circle = new gmap.libs.Circle({
+        map: gmap.map, center,
+        radius: Math.max(5000, 42000 * Math.sqrt(Number(r.postings) / maxN)), // area ∝ postings
+        fillColor: mix(M.colors[0], M.colors[1], t), fillOpacity: 0.8,
+        strokeColor: r.province === gmap.selected ? "#000000" : "#ffffff",
+        strokeWeight: r.province === gmap.selected ? 3 : 1.5,
+        zIndex: 1000000 - Number(r.postings), // small circles on top so they stay clickable
+      });
+      circle.addListener("click", () => openInfo(r));
+      gmap.circles.push(circle);
+      bounds.extend(center);
+    });
+    if (fit && rows.length) gmap.map.fitBounds(bounds, 40);
+    mapMessage(rows.length ? "" : "No postings match these filters.");
+
+    // legend
+    $("#map-legend").hidden = !vals.length;
+    $("#legend-title").textContent = M.label;
+    $(".legend-bar").style.background = `linear-gradient(90deg, ${M.colors[0]}, ${M.colors[1]})`;
+    $("#legend-min").textContent = vals.length ? M.fmt(lo) : "";
+    $("#legend-max").textContent = vals.length ? M.fmt(hi) : "";
+
+    // table beside the map (also lets keyboard and screen-reader users reach every province)
+    $("#t-map-metric").textContent = M.label;
+    $("#t-map tbody").replaceChildren(...gmap.rows.map((r) => {
+      const tr = row([r.province, fmtInt(r.postings), M.fmt(r[key])]);
+      tr.tabIndex = 0;
+      if (r.province === gmap.selected) tr.classList.add("selected");
+      const open = () => { openInfo(r); gmap.map.panTo({ lat: Number(r.latitude), lng: Number(r.longitude) }); };
+      tr.addEventListener("click", open);
+      tr.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+      return tr;
+    }));
+  }
+
+  function openInfo(r) {
+    const box = document.createElement("div");
+    box.className = "info";
+    const h = document.createElement("h4");
+    h.textContent = r.capital && r.capital !== r.province ? `${r.province} (${r.capital})` : r.province;
+    const t = document.createElement("table");
+    [["Postings", `${fmtInt(r.postings)} (${fmtPct(r.share_pct)} of all)`],
+     ["Median salary", fmtUsd(r.median_salary)],
+     ["Require English", fmtPct(r.pct_english)],
+     ["Require Chinese", fmtPct(r.pct_chinese)],
+     ["Require a digital skill", fmtPct(r.pct_digital)],
+     ["Top sector", r.top_category || "—"]].forEach(([k, v]) => {
+      const tr = document.createElement("tr");
+      const a = document.createElement("td"); a.textContent = k;
+      const b = document.createElement("td"); b.textContent = v; b.style.fontWeight = "600";
+      tr.append(a, b); t.appendChild(tr);
+    });
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "btn";
+    btn.textContent = `Show ${r.province} in all charts`;
+    btn.addEventListener("click", () => {
+      state.province = r.province; state.page = 0;
+      $("#f-province").value = r.province;
+      gmap.info.close();
+      refresh();
+      showTab("overview");
+    });
+    box.append(h, t, btn);
+    gmap.selected = r.province;
+    gmap.info.setContent(box);
+    gmap.info.setPosition({ lat: Number(r.latitude), lng: Number(r.longitude) });
+    gmap.info.open({ map: gmap.map });
+    drawMap(false);
+  }
+
+  $("#map-metric").addEventListener("change", () => { if (gmap.ready) drawMap(false); });
+
+  // ------------------------------------------------------------- Find jobs near me
+  // Works with or without the Google Map: the lists come from Supabase, the map only adds the circle.
+  const near = { setup: null, provinces: [], point: null, result: null, overlays: [], reqId: 0 };
+
+  function nearStatus(text, isError = false) {
+    const el = $("#near-status");
+    el.textContent = text;
+    el.classList.toggle("error", isError);
+  }
+
+  function setupNear() {
+    if (near.setup) return near.setup;
+    near.setup = (async () => {
+      try {
+        const [provRes, skills] = await Promise.all([
+          db.from("provinces").select("*").order("province"), rpc("get_all_skills")]);
+        if (provRes.error) throw new Error(provRes.error.message);
+        near.provinces = provRes.data;
+        near.provinces.forEach((p) => $("#near-province").add(new Option(p.province, p.province)));
+        skills.forEach((s) => $("#near-skill").add(new Option(s.skill, s.skill)));
+      } catch (err) {
+        console.error(err);
+        near.setup = null;
+        nearStatus(`Could not load provinces (${err.message}). Did you run supabase/02_provinces.sql and 03_jobs_near_me.sql?`, true);
+      }
+    })();
+    return near.setup;
+  }
+
+  $("#near-locate").addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      nearStatus("Your browser can't share its location. Choose your province instead.", true);
+      return;
+    }
+    nearStatus("Finding your location… (your browser may ask for permission)");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        $("#near-province").value = "";
+        near.point = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: "your location" };
+        runNear();
+      },
+      (err) => nearStatus(err.code === 1
+        ? "Location permission was blocked. Allow it in your browser settings, or choose your province instead."
+        : "Couldn't find your location. Choose your province instead.", true),
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  });
+  $("#near-province").addEventListener("change", (e) => {
+    const p = near.provinces.find((x) => x.province === e.target.value);
+    if (!p) return;
+    near.point = { lat: Number(p.latitude), lng: Number(p.longitude), label: p.province };
+    runNear();
+  });
+  $("#near-radius").addEventListener("change", () => { if (near.point) runNear(); });
+  $("#near-skill").addEventListener("change", () => { if (near.point) runNear(); });
+
+  async function runNear() {
+    if (!near.point) return;
+    const id = ++near.reqId;
+    const radius = Number($("#near-radius").value);
+    const skill = $("#near-skill").value || null;
+    nearStatus("Searching nearby jobs…");
+    try {
+      const res = await rpc("get_nearby_jobs", {
+        // rounded to about 1 km, so the visitor's exact position never leaves their browser
+        p_lat: Math.round(near.point.lat * 100) / 100,
+        p_lng: Math.round(near.point.lng * 100) / 100,
+        p_radius_km: radius, p_category: state.category, p_skill: skill,
+      });
+      if (id !== near.reqId) return;
+      near.result = res;
+      renderNear(radius, skill);
+      drawNearOnMap();
+    } catch (err) {
+      console.error(err);
+      nearStatus(`Search failed (${err.message}). Did you run supabase/03_jobs_near_me.sql?`, true);
+    }
+  }
+
+  function textRow(values, numFrom) {
+    const tr = document.createElement("tr");
+    values.forEach((v, i) => {
+      const td = document.createElement("td");
+      td.textContent = v;
+      if (i >= numFrom) td.className = "num";
+      tr.appendChild(td);
+    });
+    return tr;
+  }
+
+  function renderNear(radius, skill) {
+    const r = near.result;
+    const where = r.provinces.map((p) => `${p.province} (${p.distance_km} km${Number(p.distance_km) > radius ? ", closest" : ""})`).join(", ");
+    nearStatus(`Showing jobs in: ${where}.`);
+    const what = [state.category, skill ? `"${skill}"` : null].filter(Boolean).join(" · ");
+    $("#near-title").textContent = `${fmtInt(r.total)} jobs within ${radius} km of ${near.point.label}` + (what ? ` — ${what}` : "");
+    $("#near-results").hidden = false;
+
+    // popular job titles
+    const jobs = r.popular_jobs.length
+      ? r.popular_jobs.map((j) => textRow([j.job_title, j.category, fmtInt(j.postings), fmtUsd(j.median_salary)], 2))
+      : [textRow(["No matching jobs nearby. Try a bigger distance, another skill or another sector.", "", "", ""], 4)];
+    $("#t-near-jobs tbody").replaceChildren(...jobs);
+
+    // sectors and skills
+    hbar("c-near-sectors", r.top_sectors.map((s) => ({ label: s.category, value: s.share_pct,
+      tip: [`Postings: ${fmtInt(s.postings)}`, `Median salary: ${fmtUsd(s.median_salary)}`] })), fmtPct);
+    $("#near-skills").replaceChildren(...r.top_skills.map((s) => {
+      const chip = document.createElement("span"); chip.className = "chip";
+      chip.textContent = s.skill;
+      const n = document.createElement("b"); n.textContent = fmtInt(s.postings);
+      chip.appendChild(n);
+      return chip;
+    }));
+
+    // latest postings as cards
+    $("#near-latest-sub").textContent = `Newest first, from ${r.window_start} to ${r.window_end}.`;
+    $("#near-latest").replaceChildren(...r.latest.map((j) => {
+      const card = document.createElement("div"); card.className = "job";
+      const add = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; el.textContent = text; card.appendChild(el); };
+      add("h4", "", j.job_title);
+      add("div", "meta", `${j.category} · ${j.job_level} · ${j.employment_type}`);
+      add("div", "meta", `📍 ${j.province} (${j.distance_km} km) · Posted ${j.posting_date}`);
+      add("div", "meta", `${j.education} · ${j.experience_years} yr experience`);
+      add("div", "salary", j.salary_usd === null ? "Salary negotiable" : `${fmtUsd(j.salary_usd)} / month`);
+      add("div", "skills", (j.skills || "").split(";").join(" · "));
+      return card;
+    }));
+  }
+
+  function drawNearOnMap() {
+    if (!gmap.ready || !near.point || !near.result) return;
+    near.overlays.forEach((o) => o.setMap(null));
+    const center = { lat: near.point.lat, lng: near.point.lng };
+    const radius = Number($("#near-radius").value) * 1000;
+    const area = new gmap.libs.Circle({ map: gmap.map, center, radius, clickable: false, zIndex: 1,
+      fillColor: "#2a6f97", fillOpacity: 0.06, strokeColor: "#2a6f97", strokeOpacity: 0.9, strokeWeight: 2 });
+    const me = new gmap.libs.Circle({ map: gmap.map, center, radius: Math.max(700, radius / 35), clickable: false,
+      zIndex: 2000000, fillColor: "#1a73e8", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 3 });
+    near.overlays = [area, me];
+    gmap.map.fitBounds(area.getBounds(), 30);
+  }
+
   // ------------------------------------------------------------- tabs
   function showTab(name) {
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
     document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
     Object.values(charts).forEach((c) => c.resize());
     history.replaceState(null, "", `#${name}`);
+    if (name === "map") { setupNear(); ensureMap(); }
   }
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
 

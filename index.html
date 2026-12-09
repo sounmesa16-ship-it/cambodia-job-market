@@ -17,6 +17,7 @@
       <div class="brand">📊 Cambodia Job Market Analytics</div>
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="overview" role="tab">Overview</button>
+        <button class="tab" data-tab="map" role="tab">Map</button>
         <button class="tab" data-tab="salaries" role="tab">Salaries</button>
         <button class="tab" data-tab="skills" role="tab">Skills</button>
         <button class="tab" data-tab="model" role="tab">Salary model</button>
@@ -61,6 +62,89 @@
           <div class="chart tall"><canvas id="c-category"></canvas></div></div>
         <div class="card"><h3>Postings by province</h3><p class="sub">Share of filtered postings</p>
           <div class="chart tall"><canvas id="c-province"></canvas></div></div>
+      </div>
+    </section>
+
+    <!-- Map -->
+    <section class="panel" id="tab-map" hidden>
+      <div class="card near-card" id="near">
+        <h3>📍 Find jobs near me</h3>
+        <p class="sub">See which jobs are popular around where you live, and the latest openings. Uses the sector filter above.</p>
+        <div class="near-controls">
+          <button type="button" class="btn primary" id="near-locate">📍 Use my location</button>
+          <span class="or">or</span>
+          <label>I live in
+            <select id="near-province"><option value="">Choose a province…</option></select>
+          </label>
+          <label>Distance
+            <select id="near-radius">
+              <option value="10">Within 10 km</option>
+              <option value="25">Within 25 km</option>
+              <option value="50" selected>Within 50 km</option>
+              <option value="100">Within 100 km</option>
+              <option value="200">Within 200 km</option>
+            </select>
+          </label>
+          <label>My skill (optional)
+            <select id="near-skill"><option value="">Any skill</option></select>
+          </label>
+        </div>
+        <p class="near-status" id="near-status" aria-live="polite"></p>
+      </div>
+
+      <div class="card">
+        <div class="map-head">
+          <div>
+            <h3>Jobs across Cambodia</h3>
+            <p class="sub">Circle size = number of postings. Colour = the measure you choose. Click a circle for details.
+              Uses the year and sector filters (the province filter doesn't apply here).</p>
+          </div>
+          <label>Colour by
+            <select id="map-metric">
+              <option value="median_salary">Median monthly salary</option>
+              <option value="pct_chinese">Require Chinese</option>
+              <option value="pct_english">Require English</option>
+              <option value="pct_digital">Require a digital skill</option>
+            </select>
+          </label>
+        </div>
+        <div class="map-layout">
+          <div class="map-box">
+            <div id="map" role="region" aria-label="Google Map of job postings by province"></div>
+            <div id="map-msg" class="map-msg" hidden></div>
+            <div class="legend" id="map-legend" hidden>
+              <span id="legend-title"></span>
+              <div class="legend-bar"></div>
+              <div class="legend-labels"><span id="legend-min"></span><span id="legend-max"></span></div>
+            </div>
+          </div>
+          <div class="table-wrap map-table">
+            <table id="t-map"><thead><tr><th>Province</th><th class="num">Postings</th><th class="num" id="t-map-metric">Median salary</th></tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <div id="near-results" hidden>
+        <h2 class="near-title" id="near-title"></h2>
+        <div class="grid near-grid">
+          <div class="card">
+            <h3>Most popular jobs near you</h3>
+            <p class="sub">Job titles with the most postings in the latest 12 months</p>
+            <div class="table-wrap"><table id="t-near-jobs"><thead><tr><th>Job title</th><th>Sector</th><th class="num">Postings</th><th class="num">Median salary</th></tr></thead><tbody></tbody></table></div>
+          </div>
+          <div class="card">
+            <h3>Top sectors near you</h3>
+            <p class="sub">Share of nearby postings</p>
+            <div class="chart"><canvas id="c-near-sectors"></canvas></div>
+            <h3 class="mt">Skills employers ask for here</h3>
+            <div class="chips" id="near-skills"></div>
+          </div>
+        </div>
+        <div class="card mt">
+          <h3>Latest job postings near you</h3>
+          <p class="sub" id="near-latest-sub"></p>
+          <div class="job-list" id="near-latest"></div>
+        </div>
       </div>
     </section>
 

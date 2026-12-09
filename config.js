@@ -11,5 +11,5 @@ window.APP_CONFIG = {
 
     // Google Maps API key (Google Cloud → APIs & Services → Credentials).
     // Restrict it to your website address so nobody else can use it.
-    GOOGLE_MAPS_KEY: "YOUR-GOOGLE-MAPS-KEY",
+    GOOGLE_MAPS_KEY: "AIzaSyCp2HFyCx5SIEpoDIsYrix99CFXsxNhb4c",
 };

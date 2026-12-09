@@ -10,6 +10,7 @@
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Khmer", sans-serif;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; } /* elements with the hidden attribute must never show */
 body { margin: 0; background: var(--bg); color: var(--fg); line-height: 1.5; }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
 
